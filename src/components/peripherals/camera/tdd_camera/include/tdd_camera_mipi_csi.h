@@ -9,6 +9,7 @@
 #define __TDD_CAMERA_MIPI_CSI_H__
 
 #include "tuya_cloud_types.h"
+#include "tkl_mipi_csi.h"
 #include "tdl_camera_driver.h"
 
 #ifdef __cplusplus

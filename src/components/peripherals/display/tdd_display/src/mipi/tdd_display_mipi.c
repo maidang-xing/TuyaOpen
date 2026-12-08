@@ -651,6 +651,35 @@ err_done:
     return rt;
 }
 
+static bool __tdd_mipi_to_tkl_fmt(TUYA_DISPLAY_PIXEL_FMT_E disp_fmt, DISPLAY_PIXEL_FORMAT_E *tkl_fmt)
+{
+    switch (disp_fmt) {
+    case TUYA_PIXEL_FMT_RGB565:
+    case TUYA_PIXEL_FMT_RGB565_LE:
+        *tkl_fmt = TY_PIXEL_FMT_RGB565;
+        return true;
+    case TUYA_PIXEL_FMT_RGB888:
+        *tkl_fmt = TY_PIXEL_FMT_RGB888;
+        return true;
+    default:
+        return false;
+    }
+}
+
+static bool __tdd_mipi_from_tkl_fmt(DISPLAY_PIXEL_FORMAT_E tkl_fmt, TUYA_DISPLAY_PIXEL_FMT_E *disp_fmt)
+{
+    switch (tkl_fmt) {
+    case TY_PIXEL_FMT_RGB565:
+        *disp_fmt = TUYA_PIXEL_FMT_RGB565;
+        return true;
+    case TY_PIXEL_FMT_RGB888:
+        *disp_fmt = TUYA_PIXEL_FMT_RGB888;
+        return true;
+    default:
+        return false;
+    }
+}
+
 static uint8_t __tdd_mipi_fmt_bpp(TUYA_DISPLAY_PIXEL_FMT_E fmt)
 {
     switch (fmt) {
@@ -659,8 +688,6 @@ static uint8_t __tdd_mipi_fmt_bpp(TUYA_DISPLAY_PIXEL_FMT_E fmt)
         return 2U;
     case TUYA_PIXEL_FMT_RGB888:
         return 3U;
-    case TUYA_PIXEL_FMT_ARGB8888:
-        return 4U;
     default:
         return 0U;
     }
@@ -937,11 +964,13 @@ OPERATE_RET tdd_disp_mipi_panel_register(char *name, const TDD_DISP_MIPI_PANEL_T
     }
 
     memset(&cfg, 0, sizeof(cfg));
+    if (!__tdd_mipi_to_tkl_fmt(panel->pixel_fmt, &cfg.cfg.pixel_fmt)) {
+        return OPRT_NOT_SUPPORTED;
+    }
     cfg.cfg.clk               = (uint32_t)pclk;
     cfg.cfg.n_lanes           = panel->lanes;
     cfg.cfg.width             = panel->width;
     cfg.cfg.height            = panel->height;
-    cfg.cfg.pixel_fmt         = panel->pixel_fmt;
     cfg.cfg.hsync_pulse_width = (uint8_t)panel->hsync_pulse_width;
     cfg.cfg.hsync_back_porch  = panel->hsync_back_porch;
     cfg.cfg.hsync_front_porch = panel->hsync_front_porch;
@@ -976,10 +1005,11 @@ OPERATE_RET tdd_disp_mipi_panel_register(char *name, const TDD_DISP_MIPI_PANEL_T
 
 OPERATE_RET tdd_disp_mipi_device_register(char *name, const TDD_DISP_MIPI_CFG_T *mipi)
 {
-    TDD_MIPI_DEV_T     *dev;
-    TDD_DISP_INTFS_T    intfs;
-    TDD_DISP_DEV_INFO_T dev_info;
-    OPERATE_RET         rt;
+    TDD_MIPI_DEV_T          *dev;
+    TDD_DISP_INTFS_T         intfs;
+    TDD_DISP_DEV_INFO_T      dev_info;
+    TUYA_DISPLAY_PIXEL_FMT_E disp_fmt;
+    OPERATE_RET              rt;
 
     if (name == NULL || mipi == NULL) {
         return OPRT_INVALID_PARM;
@@ -991,7 +1021,7 @@ OPERATE_RET tdd_disp_mipi_device_register(char *name, const TDD_DISP_MIPI_CFG_T 
         return rt;
     }
 
-    if (__tdd_mipi_fmt_bpp(mipi->cfg.pixel_fmt) == 0U) {
+    if (!__tdd_mipi_from_tkl_fmt(mipi->cfg.pixel_fmt, &disp_fmt) || __tdd_mipi_fmt_bpp(disp_fmt) == 0U) {
         PR_ERR("unsupported pixel format: %d", mipi->cfg.pixel_fmt);
         return OPRT_NOT_SUPPORTED;
     }
@@ -1007,7 +1037,7 @@ OPERATE_RET tdd_disp_mipi_device_register(char *name, const TDD_DISP_MIPI_CFG_T 
     memset(dev, 0, sizeof(*dev));
 
     dev->cfg   = *mipi;
-    dev->fmt   = mipi->cfg.pixel_fmt;
+    dev->fmt   = disp_fmt;
     dev->state = TDD_MIPI_STATE_CLOSED;
 
     dev->slot_num = (mipi->max_inflight != 0U) ? mipi->max_inflight : DISP_MIPI_FB_SLOTS_DEFAULT;
@@ -1033,7 +1063,7 @@ OPERATE_RET tdd_disp_mipi_device_register(char *name, const TDD_DISP_MIPI_CFG_T 
     dev_info.height   = mipi->cfg.height;
     dev_info.is_swap  = mipi->is_swap;
     dev_info.has_vram = mipi->has_vram;
-    dev_info.fmt      = mipi->cfg.pixel_fmt;
+    dev_info.fmt      = disp_fmt;
     dev_info.rotation = mipi->rotation;
     dev_info.bl       = mipi->bl;
     dev_info.power    = mipi->power;

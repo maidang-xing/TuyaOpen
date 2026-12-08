@@ -1438,18 +1438,25 @@ typedef struct {
     uint8_t                  vsync_pulse_width; /**< rang 0~0x3F (0~7), should refer rgb device spec*/
 } TUYA_RGB_BASE_CFG_T;
 
+typedef enum {
+    TY_PIXEL_FMT_RGB565 = 0,
+    TY_PIXEL_FMT_RGB666,
+    TY_PIXEL_FMT_RGB888,
+    TY_PIXEL_FMT_ARGB8888,
+} DISPLAY_PIXEL_FORMAT_E;
+
 typedef struct {
-    uint32_t                 clk;       /**< Pixel clock (PCLK) in Hz */
-    uint8_t                  n_lanes;   /**< Active DSI data lanes (1..4) */
-    uint16_t                 width;
-    uint16_t                 height;
-    TUYA_DISPLAY_PIXEL_FMT_E pixel_fmt; /**< Memory framebuffer format */
-    uint16_t                 hsync_back_porch;
-    uint16_t                 hsync_front_porch;
-    uint16_t                 vsync_back_porch;
-    uint16_t                 vsync_front_porch;
-    uint8_t                  hsync_pulse_width;
-    uint8_t                  vsync_pulse_width;
+    uint32_t               clk;       /**< Pixel clock (PCLK) in Hz */
+    uint8_t                n_lanes;   /**< Active DSI data lanes (1..4) */
+    uint16_t               width;
+    uint16_t               height;
+    DISPLAY_PIXEL_FORMAT_E pixel_fmt; /**< Memory framebuffer format */
+    uint16_t               hsync_back_porch;
+    uint16_t               hsync_front_porch;
+    uint16_t               vsync_back_porch;
+    uint16_t               vsync_front_porch;
+    uint8_t                hsync_pulse_width;
+    uint8_t                vsync_pulse_width;
 } TUYA_MIPI_BASE_CFG_T;
 
 typedef struct {
@@ -1667,25 +1674,6 @@ typedef struct {
     TUYA_MEDIA_BUF_CB           cb;
     void                       *arg;
 } TUYA_MEDIA_OUTPUT_CFG_T;
-
-typedef struct {
-    TUYA_I2C_NUM_E   port;
-    TUYA_GPIO_NUM_E  scl;
-    TUYA_GPIO_NUM_E  sda;
-    TUYA_GPIO_CTRL_T reset;
-    TUYA_GPIO_CTRL_T power_ctrl;
-    TUYA_GPIO_NUM_E  clk;
-} TUYA_MIPI_CSI_BOARD_CFG_T;
-
-#define TUYA_MIPI_CSI_BOARD_CFG_INIT_DEFAULT                                  \
-    {                                                                         \
-        .port       = TUYA_I2C_NUM_0,                                         \
-        .scl        = TUYA_GPIO_NUM_MAX,                                      \
-        .sda        = TUYA_GPIO_NUM_MAX,                                      \
-        .reset      = {TUYA_GPIO_NUM_MAX, TUYA_GPIO_LEVEL_HIGH},              \
-        .power_ctrl = {TUYA_GPIO_NUM_MAX, TUYA_GPIO_LEVEL_HIGH},              \
-        .clk        = TUYA_GPIO_NUM_MAX,                                      \
-    }
 
 typedef struct {
     uint16_t            dst_x;

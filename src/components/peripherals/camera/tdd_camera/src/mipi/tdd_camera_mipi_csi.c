@@ -31,6 +31,7 @@
 #define MIPI_CSI_RECOVER_PERIOD_MS   10U
 #define MIPI_CSI_FREE_RING_CAP       64U
 #define MIPI_CSI_RAW_PIXEL_BYTES     2U
+#define MIPI_CSI_SPS_PPS_CACHE_MAX   256U
 
 typedef enum {
     MIPI_CSI_ST_CLOSED = 0,
@@ -74,6 +75,9 @@ typedef struct {
     uint32_t          free_head;
     uint32_t          free_tail;
     uint32_t          free_count;
+
+    uint8_t  sps_pps_cache[MIPI_CSI_SPS_PPS_CACHE_MAX];
+    uint32_t sps_pps_len;
 } TDD_MIPI_CSI_DEV_T;
 
 static MUTEX_HANDLE        sg_owner_lock   = NULL;
@@ -98,6 +102,15 @@ static OPERATE_RET __mipi_csi_owner_lock_init(void)
     }
     return tal_mutex_create_init(&sg_owner_lock);
 }
+
+static const TUYA_MIPI_CSI_BOARD_CFG_T sg_board_cfg_default = {
+    .port       = TUYA_I2C_NUM_0,
+    .scl        = TUYA_GPIO_NUM_MAX,
+    .sda        = TUYA_GPIO_NUM_MAX,
+    .reset      = {TUYA_GPIO_NUM_MAX, TUYA_GPIO_LEVEL_HIGH},
+    .power_ctrl = {TUYA_GPIO_NUM_MAX, TUYA_GPIO_LEVEL_HIGH},
+    .clk        = TUYA_GPIO_NUM_MAX,
+};
 
 static bool __board_cfg_unset(const TUYA_MIPI_CSI_BOARD_CFG_T *board)
 {
@@ -747,6 +760,74 @@ static bool __annexb_has_random_access(const uint8_t *data, uint32_t len)
     return valid_idr;
 }
 
+static void __annexb_scan_nals(TDD_MIPI_CSI_DEV_T *dev, const uint8_t *data, uint32_t len, bool *has_idr,
+                               bool *only_param_sets)
+{
+    uint32_t i         = 0U;
+    uint32_t cache_len = 0U;
+    bool     saw_param = false;
+    bool     saw_other = false;
+    bool     saw_idr   = false;
+    uint8_t  tmp[MIPI_CSI_SPS_PPS_CACHE_MAX];
+
+    while (i + 3U <= len) {
+        uint32_t start_len;
+        if (data[i] == 0U && data[i + 1U] == 0U && data[i + 2U] == 1U) {
+            start_len = 3U;
+        } else if (i + 4U <= len && data[i] == 0U && data[i + 1U] == 0U && data[i + 2U] == 0U && data[i + 3U] == 1U) {
+            start_len = 4U;
+        } else {
+            i++;
+            continue;
+        }
+
+        uint32_t nal_pos = i + start_len;
+        if (nal_pos >= len) {
+            break;
+        }
+
+        uint32_t nal_end = len;
+        uint32_t scan    = nal_pos + 1U;
+        while (scan + 3U <= len) {
+            if (data[scan] == 0U && data[scan + 1U] == 0U && data[scan + 2U] == 1U) {
+                nal_end = scan;
+                break;
+            }
+            if (scan + 4U <= len && data[scan] == 0U && data[scan + 1U] == 0U && data[scan + 2U] == 0U &&
+                data[scan + 3U] == 1U) {
+                nal_end = scan;
+                break;
+            }
+            scan++;
+        }
+
+        uint8_t  nal_type  = data[nal_pos] & 0x1FU;
+        uint32_t full_size = nal_end - i;
+        if (nal_type == 7U || nal_type == 8U) {
+            saw_param = true;
+            if (cache_len + full_size <= MIPI_CSI_SPS_PPS_CACHE_MAX) {
+                memcpy(tmp + cache_len, data + i, full_size);
+                cache_len += full_size;
+            }
+        } else {
+            saw_other = true;
+            if (nal_type == 5U) {
+                saw_idr = true;
+            }
+        }
+
+        i = (nal_end > i) ? nal_end : (i + 1U);
+    }
+
+    if (saw_param && cache_len > 0U) {
+        memcpy(dev->sps_pps_cache, tmp, cache_len);
+        dev->sps_pps_len = cache_len;
+    }
+
+    *has_idr         = saw_idr;
+    *only_param_sets = (saw_param && !saw_other);
+}
+
 static void __tdd_mipi_csi_h264_handle(TDD_MIPI_CSI_DEV_T *dev, const TUYA_MEDIA_BUF_T *buf)
 {
     TDD_CAMERA_FRAME_T *tdd_frame = NULL;
@@ -756,6 +837,10 @@ static void __tdd_mipi_csi_h264_handle(TDD_MIPI_CSI_DEV_T *dev, const TUYA_MEDIA
     uint16_t            height;
     bool                was_waiting;
     bool                random_access;
+    bool                has_idr         = false;
+    bool                only_param_sets = false;
+    uint32_t            prefix_len      = 0U;
+    uint32_t            total_len;
     OPERATE_RET         rt;
 
     {
@@ -789,16 +874,26 @@ static void __tdd_mipi_csi_h264_handle(TDD_MIPI_CSI_DEV_T *dev, const TUYA_MEDIA
         return;
     }
 
-    random_access = __annexb_has_random_access(buf->buffer, buf->length);
+    __annexb_scan_nals(dev, buf->buffer, buf->length, &has_idr, &only_param_sets);
+    if (only_param_sets) {
+        __mipi_csi_defer_free(dev, (TUYA_MEDIA_BUF_T *)buf);
+        return;
+    }
 
-    if (was_waiting && !random_access) {
+    random_access = __annexb_has_random_access(buf->buffer, buf->length);
+    if (!random_access && has_idr && dev->sps_pps_len > 0U) {
+        prefix_len = dev->sps_pps_len;
+    }
+
+    if (was_waiting && !random_access && prefix_len == 0U) {
         __mipi_csi_mark_drop(dev);
         __mipi_csi_defer_free(dev, (TUYA_MEDIA_BUF_T *)buf);
         return;
     }
 
+    total_len = prefix_len + buf->length;
     tdd_frame = tdl_camera_create_tdd_frame((TDD_CAMERA_DEV_HANDLE_T)dev, TUYA_FRAME_FMT_H264);
-    if (tdd_frame == NULL || tdd_frame->frame.data == NULL || buf->length > tdd_frame->frame.data_len) {
+    if (tdd_frame == NULL || tdd_frame->frame.data == NULL || total_len > tdd_frame->frame.data_len) {
         if (tdd_frame != NULL) {
             tdl_camera_release_tdd_frame((TDD_CAMERA_DEV_HANDLE_T)dev, tdd_frame);
         }
@@ -807,13 +902,26 @@ static void __tdd_mipi_csi_h264_handle(TDD_MIPI_CSI_DEV_T *dev, const TUYA_MEDIA
         return;
     }
 
-    memcpy(tdd_frame->frame.data, buf->buffer, buf->length);
+    if (prefix_len > 0U) {
+        memcpy(tdd_frame->frame.data, dev->sps_pps_cache, prefix_len);
+    }
+    memcpy(tdd_frame->frame.data + prefix_len, buf->buffer, buf->length);
+
+    if (prefix_len > 0U) {
+        random_access = __annexb_has_random_access(tdd_frame->frame.data, total_len);
+        if (was_waiting && !random_access) {
+            tdl_camera_release_tdd_frame((TDD_CAMERA_DEV_HANDLE_T)dev, tdd_frame);
+            __mipi_csi_mark_drop(dev);
+            __mipi_csi_defer_free(dev, (TUYA_MEDIA_BUF_T *)buf);
+            return;
+        }
+    }
 
     tdd_frame->frame.fmt             = TUYA_FRAME_FMT_H264;
     tdd_frame->frame.width           = width;
     tdd_frame->frame.height          = height;
-    tdd_frame->frame.data_len        = buf->length;
-    tdd_frame->frame.total_frame_len = buf->length;
+    tdd_frame->frame.data_len        = total_len;
+    tdd_frame->frame.total_frame_len = total_len;
     tdd_frame->frame.is_i_frame      = random_access ? 1 : 0;
     tdd_frame->frame.is_complete     = 1;
     tdd_frame->frame.id              = (uint16_t)__atomic_add_fetch(&dev->enc_frame_id, 1U, __ATOMIC_RELAXED);
@@ -1284,6 +1392,7 @@ static OPERATE_RET __tdd_mipi_csi_open(TDD_CAMERA_DEV_HANDLE_T device, TDD_CAMER
     dev->last_idr_ms        = 0;
     dev->need_idr           = dev->enc_enabled;
     dev->wait_random_access = dev->enc_enabled;
+    dev->sps_pps_len        = 0U;
 
     rt = __mipi_csi_start(dev, cfg);
     if (rt != OPRT_OK) {
@@ -1445,7 +1554,7 @@ OPERATE_RET tdd_camera_mipi_csi_register(char *name, const TDD_CAMERA_MIPI_CSI_C
     TDD_MIPI_CSI_DEV_T       *dev = NULL;
     TDD_CAMERA_INTFS_T        intfs;
     TDD_CAMERA_DEV_INFO_T     dev_info;
-    TUYA_MIPI_CSI_BOARD_CFG_T board_default = TUYA_MIPI_CSI_BOARD_CFG_INIT_DEFAULT;
+    TUYA_MIPI_CSI_BOARD_CFG_T board_default = sg_board_cfg_default;
     uint64_t                  bytes;
     OPERATE_RET               rt;
 
