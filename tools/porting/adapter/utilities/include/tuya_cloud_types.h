@@ -32,66 +32,6 @@ typedef unsigned long TIME_MS;
 typedef unsigned long TIME_S;
 typedef unsigned int  TIME_T;
 
-typedef long long              DLONG_T;
-typedef DLONG_T               *PDLONG_T;
-typedef float                  FLOAT_T;
-typedef FLOAT_T               *PFLOAT_T;
-typedef signed int             INT_T;
-typedef int                   *PINT_T;
-typedef void                  *PVOID_T;
-typedef char                   CHAR_T;
-typedef char                  *PCHAR_T;
-typedef signed char            SCHAR_T;
-typedef unsigned char          UCHAR_T;
-typedef short                  SHORT_T;
-typedef unsigned short         USHORT_T;
-typedef short                 *PSHORT_T;
-typedef long                   LONG_T;
-typedef unsigned long          ULONG_T;
-typedef long                  *PLONG_T;
-typedef unsigned char          BYTE_T;
-typedef BYTE_T                *PBYTE_T;
-typedef uint32_t               UINT_T;
-typedef uint32_t              *PUINT_T;
-typedef long long int          INT64_T;
-typedef INT64_T               *PINT64_T;
-typedef unsigned long long int UINT64_T;
-typedef UINT64_T              *PUINT64_T;
-typedef uint32_t               UINT32_T;
-typedef uint32_t              *PUINT32_T;
-typedef int                    INT32_T;
-typedef int                   *PINT32_T;
-typedef short                  INT16_T;
-typedef INT16_T               *PINT16_T;
-typedef unsigned short         UINT16_T;
-typedef UINT16_T              *PUINT16_T;
-typedef signed char            INT8_T;
-typedef INT8_T                *PINT8_T;
-typedef unsigned char          UINT8_T;
-typedef UINT8_T               *PUINT8_T;
-typedef double                 DOUBLE_T;
-typedef unsigned short         WORD_T;
-typedef WORD_T                *PWORD_T;
-typedef unsigned int           DWORD_T;
-typedef DWORD_T               *PDWORD_T;
-
-/* The TuyaOS vocabulary the upstream cloud libraries are written in. Every
- * other platform's header carries these; they are aliases of the stdint /
- * stddef types, not a bridge to any TuyaOpen contract type. */
-typedef size_t SIZE_T;
-
-#ifndef INLINE
-#define INLINE inline
-#endif
-
-#ifndef VOID
-#define VOID void
-#endif
-
-#ifndef VOID_T
-#define VOID_T void
-#endif
-
 #ifndef SIZEOF
 #define SIZEOF sizeof
 #endif
@@ -763,13 +703,6 @@ typedef struct {
     TUYA_GPIO_LEVEL_E level;
 } TUYA_GPIO_BASE_CFG_T;
 
-/**
- * @brief gpio control pin: a pin plus the level that makes it active
- *
- * @note A @ref pin >= TUYA_GPIO_NUM_MAX means the pin is not wired and the
- *       platform manages it. Zero-initialising is not "not wired" - it selects
- *       TUYA_GPIO_NUM_0 - so the sentinel must always be filled in explicitly.
- */
 typedef struct {
     TUYA_GPIO_NUM_E   pin;
     TUYA_GPIO_LEVEL_E active_level;
@@ -1505,23 +1438,12 @@ typedef struct {
     uint8_t                  vsync_pulse_width; /**< rang 0~0x3F (0~7), should refer rgb device spec*/
 } TUYA_RGB_BASE_CFG_T;
 
-/**
- * @brief MIPI-DSI panel timing and framebuffer description.
- *
- * @note @ref clk is strictly the pixel clock (PCLK) in Hz, i.e.
- *       H_total * V_total * fps. It is not the DSI bit/lane rate and not a
- *       MHz figure; the link rate is derived by the platform from the timing
- *       below, the bus width and the panel's lane count.
- * @note @ref pixel_fmt is the memory framebuffer format
- *       (TUYA_DISPLAY_PIXEL_FMT_E). The link-side DSI pixel format is owned by
- *       the platform / DSI controller and is not selected here.
- */
 typedef struct {
-    uint32_t                 clk;       /**< Pixel clock (PCLK) in Hz: H_total * V_total * fps */
-    uint8_t                  n_lanes;   /**< Active DSI data lanes (1..4; platform validates hw limit) */
-    uint16_t                 width;     /**< Active horizontal pixels */
-    uint16_t                 height;    /**< Active vertical lines */
-    TUYA_DISPLAY_PIXEL_FMT_E pixel_fmt; /**< Memory framebuffer format (link format owned by platform/DSI) */
+    uint32_t                 clk;       /**< Pixel clock (PCLK) in Hz */
+    uint8_t                  n_lanes;   /**< Active DSI data lanes (1..4) */
+    uint16_t                 width;
+    uint16_t                 height;
+    TUYA_DISPLAY_PIXEL_FMT_E pixel_fmt; /**< Memory framebuffer format */
     uint16_t                 hsync_back_porch;
     uint16_t                 hsync_front_porch;
     uint16_t                 vsync_back_porch;
@@ -1668,23 +1590,22 @@ typedef enum {
 typedef struct TUYA_MEDIA_BUF_S TUYA_MEDIA_BUF_T;
 
 struct TUYA_MEDIA_BUF_S {
-    UINT8_T *buffer;
-    UINT32_T length;
-    VOID_T (*free_cb)(TUYA_MEDIA_BUF_T *frame);
+    uint8_t *buffer;
+    uint32_t length;
+    void (*free_cb)(TUYA_MEDIA_BUF_T *frame);
 
     TUYA_CAMERA_FRAME_CHANNEL_E channel;
     TUYA_FRAME_FMT_E            format;
-    UINT64_T                    timestamp;
+    uint64_t                    timestamp;
 
-    /* pixel formats */
-    UINT16_T width;
-    UINT16_T height;
+    uint16_t width;
+    uint16_t height;
 
-    VOID_T *priv;
-    VOID_T *user_args;
+    void *priv;
+    void *user_args;
 };
 
-#define TUYA_MEDIA_BUF_HDR (((UINT32_T)sizeof(TUYA_MEDIA_BUF_T) + 63U) & ~(UINT32_T)63U)
+#define TUYA_MEDIA_BUF_HDR (((uint32_t)sizeof(TUYA_MEDIA_BUF_T) + 63U) & ~(uint32_t)63U)
 
 typedef enum {
     /* lifecycle */
@@ -1718,8 +1639,8 @@ typedef enum {
     TUYA_CAMERA_EVENT_ERR_BAD_FORMAT,
 } TUYA_CAMERA_EVENT_E;
 
-typedef VOID (*TUYA_CAMERA_EVENT_CB)(TUYA_CAMERA_EVENT_E event, VOID_T *arg);
-typedef VOID_T (*TUYA_MEDIA_BUF_CB)(const TUYA_MEDIA_BUF_T *buf);
+typedef void (*TUYA_CAMERA_EVENT_CB)(TUYA_CAMERA_EVENT_E event, void *arg);
+typedef void (*TUYA_MEDIA_BUF_CB)(const TUYA_MEDIA_BUF_T *buf);
 
 typedef enum {
     TUYA_ENCODE_BITRATE_LEVEL_LOW    = 1,
@@ -1729,40 +1650,31 @@ typedef enum {
 } TUYA_ENCODE_BITRATE_LEVEL_E;
 
 typedef struct {
-    UINT16_T         width;
-    UINT16_T         height;
-    UINT8_T          fps;
+    uint16_t         width;
+    uint16_t         height;
+    uint8_t          fps;
     TUYA_FRAME_FMT_E format;
 } TUYA_CAMERA_FRAME_CFG_T;
 
 typedef struct {
     TUYA_CAMERA_FRAME_CHANNEL_E channel;
     TUYA_FRAME_ROTATE_E         rotate;
-    UINT16_T                    width;
-    UINT16_T                    height;
+    uint16_t                    width;
+    uint16_t                    height;
     TUYA_FRAME_FMT_E            format;
-    UINT32_T                    gop;
+    uint32_t                    gop;
     TUYA_ENCODE_BITRATE_LEVEL_E level;
     TUYA_MEDIA_BUF_CB           cb;
-    VOID_T                     *arg;
+    void                       *arg;
 } TUYA_MEDIA_OUTPUT_CFG_T;
 
-/** MIPI-CSI sensor board wiring: control bus and the pins the host drives.
- *
- *  @note Every field is a sentinel-friendly description of how the module is
- *        wired. A @ref reset / @ref power_ctrl with pin >= TUYA_GPIO_NUM_MAX,
- *        or @ref clk >= TUYA_GPIO_NUM_MAX, means that line is not wired and is
- *        managed by the platform instead of by the generic driver.
- *  @note This lives in the public types header so an upper layer can describe
- *        a module without depending on a platform-private tkl_mipi_csi.h.
- */
 typedef struct {
     TUYA_I2C_NUM_E   port;
     TUYA_GPIO_NUM_E  scl;
     TUYA_GPIO_NUM_E  sda;
-    TUYA_GPIO_CTRL_T reset;      /**< pin >= TUYA_GPIO_NUM_MAX = not wired / platform-managed */
-    TUYA_GPIO_CTRL_T power_ctrl; /**< pin >= TUYA_GPIO_NUM_MAX = not wired / platform-managed */
-    TUYA_GPIO_NUM_E  clk;        /**< XCLK/MCLK; TUYA_GPIO_NUM_MAX = not wired / platform-managed */
+    TUYA_GPIO_CTRL_T reset;
+    TUYA_GPIO_CTRL_T power_ctrl;
+    TUYA_GPIO_NUM_E  clk;
 } TUYA_MIPI_CSI_BOARD_CFG_T;
 
 #define TUYA_MIPI_CSI_BOARD_CFG_INIT_DEFAULT                                  \
@@ -1776,13 +1688,13 @@ typedef struct {
     }
 
 typedef struct {
-    UINT16_T            dst_x;
-    UINT16_T            dst_y;
-    UINT16_T            w;
-    UINT16_T            h;
+    uint16_t            dst_x;
+    uint16_t            dst_y;
+    uint16_t            w;
+    uint16_t            h;
     TUYA_FRAME_ROTATE_E rotate;
     TUYA_FRAME_FMT_E    format;
-    const VOID         *data;
+    const void         *data;
 } TUYA_OSD_T;
 
 /**

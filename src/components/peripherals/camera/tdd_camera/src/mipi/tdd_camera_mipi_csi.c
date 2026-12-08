@@ -178,7 +178,7 @@ static void __nv12_to_yuyv(const uint8_t *src, uint8_t *dst, uint16_t width, uin
     }
 }
 
-static void __tdd_mipi_csi_event_cb(TUYA_CAMERA_EVENT_E event, VOID_T *arg)
+static void __tdd_mipi_csi_event_cb(TUYA_CAMERA_EVENT_E event, void *arg)
 {
     (void)arg;
     switch (event) {
@@ -834,7 +834,7 @@ static void __tdd_mipi_csi_h264_handle(TDD_MIPI_CSI_DEV_T *dev, const TUYA_MEDIA
     __mipi_csi_defer_free(dev, (TUYA_MEDIA_BUF_T *)buf);
 }
 
-static VOID_T __tdd_mipi_csi_h264_cb(const TUYA_MEDIA_BUF_T *buf)
+static void __tdd_mipi_csi_h264_cb(const TUYA_MEDIA_BUF_T *buf)
 {
     TDD_MIPI_CSI_DEV_T *dev = sg_active_owner;
 
@@ -1135,7 +1135,7 @@ static OPERATE_RET __mipi_csi_start(TDD_MIPI_CSI_DEV_T *dev, TDD_CAMERA_OPEN_CFG
 {
     TUYA_MEDIA_OUTPUT_CFG_T  outputs[2];
     TUYA_MIPI_CSI_BASE_CFG_T csi_cfg;
-    UINT8_T                  output_num = 0;
+    uint8_t                  output_num = 0;
     OPERATE_RET              rt;
 
     dev->pull_exited    = false;
@@ -1182,7 +1182,7 @@ static OPERATE_RET __mipi_csi_start(TDD_MIPI_CSI_DEV_T *dev, TDD_CAMERA_OPEN_CFG
     csi_cfg.board_cfg         = dev->cfg.board_cfg;
     csi_cfg.sensor_cfg.width  = dev->cfg.sensor_cfg.width ? dev->cfg.sensor_cfg.width : cfg->width;
     csi_cfg.sensor_cfg.height = dev->cfg.sensor_cfg.height ? dev->cfg.sensor_cfg.height : cfg->height;
-    csi_cfg.sensor_cfg.fps    = (UINT8_T)cfg->fps;
+    csi_cfg.sensor_cfg.fps    = (uint8_t)cfg->fps;
     csi_cfg.sensor_cfg.format = dev->cfg.sensor_cfg.format ? dev->cfg.sensor_cfg.format : dev->cfg.pull_fmt;
     csi_cfg.output_num        = output_num;
     csi_cfg.outputs           = outputs;
