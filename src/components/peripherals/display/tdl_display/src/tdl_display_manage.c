@@ -41,7 +41,6 @@ typedef struct {
     bool is_open;
     bool open_in_progress;
     bool close_in_progress;
-    bool close_pending;
     char name[DISPLAY_DEV_NAME_MAX_LEN + 1];
     MUTEX_HANDLE mutex;
 
@@ -228,8 +227,7 @@ OPERATE_RET tdl_disp_dev_open(TDL_DISP_HANDLE_T disp_hdl)
     {
         uint32_t irq_mask   = tkl_system_enter_critical();
         bool     already_on = display_dev->is_open;
-        bool     busy       = (display_dev->open_in_progress || display_dev->close_in_progress ||
-                               display_dev->close_pending);
+        bool     busy       = (display_dev->open_in_progress || display_dev->close_in_progress);
 
         if (!already_on && !busy) {
             display_dev->open_in_progress = true;
@@ -260,18 +258,9 @@ OPERATE_RET tdl_disp_dev_open(TDL_DISP_HANDLE_T disp_hdl)
         rt = display_dev->intfs.open(display_dev->tdd_hdl);
         if (rt != OPRT_OK) {
             PR_ERR("tdd display open failed: %d", rt);
-            if (display_dev->intfs.is_stopping && display_dev->intfs.is_stopping(display_dev->tdd_hdl)) {
-                uint32_t irq_mask = tkl_system_enter_critical();
-                display_dev->close_pending    = true;
-                display_dev->open_in_progress = false;
-                tkl_system_exit_critical(irq_mask);
-                PR_ERR("tdd display open rollback incomplete, power kept");
-                return rt;
-            }
             __tdl_power_ctrl_io_deinit(&display_dev->power);
             {
                 uint32_t irq_mask = tkl_system_enter_critical();
-                display_dev->close_pending    = false;
                 display_dev->open_in_progress = false;
                 tkl_system_exit_critical(irq_mask);
             }
@@ -292,7 +281,6 @@ OPERATE_RET tdl_disp_dev_open(TDL_DISP_HANDLE_T disp_hdl)
     {
         uint32_t irq_mask = tkl_system_enter_critical();
         display_dev->is_open          = true;
-        display_dev->close_pending    = false;
         display_dev->open_in_progress = false;
         tkl_system_exit_critical(irq_mask);
     }
@@ -305,15 +293,10 @@ err_rollback:
         __tdl_blacklight_deinit(&display_dev->bl);
     }
 
-    if (tdd_opened) {
+    if (tdd_opened && display_dev->intfs.close) {
         crt = display_dev->intfs.close(display_dev->tdd_hdl);
         if (crt != OPRT_OK) {
-            uint32_t irq_mask = tkl_system_enter_critical();
-            display_dev->close_pending    = true;
-            display_dev->open_in_progress = false;
-            tkl_system_exit_critical(irq_mask);
-            PR_ERR("tdd display close failed during rollback, power kept: %d", crt);
-            return rt;
+            PR_ERR("tdd display close failed during rollback: %d", crt);
         }
     }
 
@@ -472,7 +455,7 @@ OPERATE_RET tdl_disp_dev_close(TDL_DISP_HANDLE_T disp_hdl)
 
     {
         uint32_t irq_mask   = tkl_system_enter_critical();
-        bool     not_active = (!display_dev->is_open && !display_dev->close_pending);
+        bool     not_active = !display_dev->is_open;
         bool     busy       = (display_dev->open_in_progress || display_dev->close_in_progress);
 
         if (!not_active && !busy) {
@@ -505,7 +488,6 @@ OPERATE_RET tdl_disp_dev_close(TDL_DISP_HANDLE_T disp_hdl)
     {
         uint32_t irq_mask = tkl_system_enter_critical();
         display_dev->is_open           = false;
-        display_dev->close_pending     = false;
         display_dev->close_in_progress = false;
         tkl_system_exit_critical(irq_mask);
     }

@@ -873,22 +873,6 @@ static OPERATE_RET __tdd_disp_mipi_close(TDD_DISP_DEV_HANDLE_T device)
     return OPRT_OK;
 }
 
-static bool __tdd_disp_mipi_is_stopping(TDD_DISP_DEV_HANDLE_T device)
-{
-    TDD_MIPI_DEV_T *dev = (TDD_MIPI_DEV_T *)device;
-    bool            stopping;
-
-    if (dev == NULL || dev->dev_lock == NULL) {
-        return false;
-    }
-
-    tal_mutex_lock(dev->dev_lock);
-    stopping = (dev->state == TDD_MIPI_STATE_STOPPING);
-    tal_mutex_unlock(dev->dev_lock);
-
-    return stopping;
-}
-
 static OPERATE_RET __tdd_mipi_check_cmds(const TDD_DISP_MIPI_INIT_CMD_T *cmds, uint16_t num)
 {
     if ((num > 0U) != (cmds != NULL)) {
@@ -1052,10 +1036,9 @@ OPERATE_RET tdd_disp_mipi_device_register(char *name, const TDD_DISP_MIPI_CFG_T 
     }
 
     memset(&intfs, 0, sizeof(intfs));
-    intfs.open        = __tdd_disp_mipi_open;
-    intfs.flush       = __tdd_disp_mipi_flush;
-    intfs.close       = __tdd_disp_mipi_close;
-    intfs.is_stopping = __tdd_disp_mipi_is_stopping;
+    intfs.open  = __tdd_disp_mipi_open;
+    intfs.flush = __tdd_disp_mipi_flush;
+    intfs.close = __tdd_disp_mipi_close;
 
     memset(&dev_info, 0, sizeof(dev_info));
     dev_info.type     = TUYA_DISPLAY_MIPI_DSI;
