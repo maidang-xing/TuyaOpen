@@ -64,6 +64,13 @@ typedef struct {
 
 /**
  * @brief How this board wires the panel. The only structure a board fills in.
+ *
+ * @note @ref power_owned_by_tdd selects who drives the panel rail. When false
+ *       the display manager drives @ref power and this driver only pulses
+ *       @ref reset; when true this driver owns the whole power-on sequence and
+ *       the display manager is told the power pin is not wired. The value is
+ *       copied into @ref TDD_DISP_MIPI_CFG_T so open() and close() stay
+ *       symmetric.
  */
 typedef struct {
     TUYA_DISPLAY_IO_CTRL_T  reset;             /**< pin >= TUYA_GPIO_NUM_MAX = not wired */
@@ -72,9 +79,9 @@ typedef struct {
     uint16_t                reset_delay_ms[3]; /**< 0 = panel default */
     TUYA_DISPLAY_ROTATION_E rotation;
     bool                    is_swap;
-    bool                    input_decompress; /**< false = controller reads pixels as-is */
-    TUYA_GPIO_DRIVE_CAP_E   gpio_drive_cap;   /**< reset and power pins */
-    uint8_t                 max_inflight;     /**< 0 = default; capped at 4 */
+    bool                    input_decompress;   /**< false = controller reads pixels as-is */
+    bool                    power_owned_by_tdd; /**< true = this driver runs the power sequence */
+    uint8_t                 max_inflight;       /**< 0 = default; capped at 4 */
 } TDD_DISP_MIPI_BOARD_IO_T;
 
 /**
@@ -94,7 +101,7 @@ typedef struct {
     bool                            is_swap;
     bool                            input_decompress;
     bool                            has_vram;
-    TUYA_GPIO_DRIVE_CAP_E           gpio_drive_cap;
+    bool                            power_owned_by_tdd; /**< false = display manager drives power */
     uint8_t                         max_inflight;
 } TDD_DISP_MIPI_CFG_T;
 
@@ -104,11 +111,11 @@ typedef struct {
 /**
  * @brief Registers a MIPI-DSI display device with the display management system.
  *
- * Frame ownership follows tkl_mipi_dsi_flush(): once a frame with free_cb is
- * accepted it is released exactly once through that callback. Frames rejected
- * before submission are released through free_cb before the error returns.
- * OPRT_RESOURCE_NOT_READY means the device is closed and the caller still owns
- * the frame.
+ * Frame ownership follows tkl_mipi_dsi_flush(): once a frame is accepted it is
+ * released exactly once through its own free_cb, in task context. Frames
+ * rejected before submission are never released here - the caller keeps them.
+ * OPRT_RESOURCE_NOT_READY means the device is closed or another device owns the
+ * controller, and the caller still owns the frame.
  *
  * @param name Name of the display device (used for identification).
  * @param mipi Merged panel and board configuration.
@@ -116,6 +123,25 @@ typedef struct {
  * @return Returns OPRT_OK on success, or an appropriate error code on failure.
  */
 OPERATE_RET tdd_disp_mipi_device_register(char *name, const TDD_DISP_MIPI_CFG_T *mipi);
+
+/**
+ * @brief Merges a panel description with board wiring and registers the result.
+ *
+ * Validates the panel timing (non-zero width/height/fps, 1..4 lanes, pulse
+ * widths within 8 bits), that the command table and its count agree, that every
+ * non-empty command has data, and that the derived pixel clock fits in 32 bits.
+ *
+ * @param name              Display device name.
+ * @param panel             Static panel description owned by the panel driver.
+ * @param io                Board wiring; NULL is rejected.
+ * @param override_cmds     Replacement init table, NULL keeps the panel default.
+ * @param override_cmds_num Number of entries in @p override_cmds.
+ *
+ * @return OPRT_OK on success, or an appropriate error code on failure.
+ */
+OPERATE_RET tdd_disp_mipi_panel_register(char *name, const TDD_DISP_MIPI_PANEL_T *panel,
+                                         const TDD_DISP_MIPI_BOARD_IO_T *io,
+                                         const TDD_DISP_MIPI_INIT_CMD_T *override_cmds, uint16_t override_cmds_num);
 
 #ifdef __cplusplus
 }

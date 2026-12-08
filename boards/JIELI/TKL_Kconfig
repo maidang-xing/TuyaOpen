@@ -24,12 +24,6 @@
 #       capability but an opt-in switch that selects ENABLE_AUDIO_CODECS, and
 #       src/peripherals/audio_codecs/CMakeLists.txt gates on it.
 #
-#   tkl_mipi_dsi
-#       Implemented for WL83 only. A platform-level switch has no chip
-#       dimension, so declaring it here would claim WL82 support that the
-#       adapter reports as OPRT_NOT_SUPPORTED. The display path is declared
-#       through the board's display facts instead.
-#
 #   tkl_ota
 #       No platform in the catalog declares an OTA switch.
 
@@ -105,6 +99,16 @@ config ENABLE_MIPI_CSI
     help
         Compile tuyaos_adapter/src/driver/tkl_mipi_csi.c, the standard MIPI-CSI2
         bridge between the camera TDD and the WL83 video pipeline.
+
+config ENABLE_MIPI_DSI
+    bool "Compile Jieli TKL MIPI-DSI display adapter"
+    default y if BOARD_CHOICE_AC792N_DEVELOP_BOARD && ENABLE_DISPLAY
+    default n
+    help
+        Compile tuyaos_adapter/src/driver/tkl_mipi_dsi.c, the standard MIPI-DSI
+        bridge between the display TDD and the WL83 DSI host. The default only
+        follows a board that declares a DSI panel; on any other chip the
+        adapter compiles to OPRT_NOT_SUPPORTED.
 
 config ENABLE_DMA2D
     bool "Compile Jieli TKL DMA2D hardware acceleration adapter"

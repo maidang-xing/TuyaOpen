@@ -127,49 +127,7 @@ OPERATE_RET tdd_disp_mipi_st7701s_set_init_cmds(const TDD_DISP_MIPI_INIT_CMD_T *
 
 OPERATE_RET tdd_disp_mipi_st7701s_register(char *name, const TDD_DISP_MIPI_BOARD_IO_T *io)
 {
-    if (name == NULL || io == NULL) {
-        return OPRT_INVALID_PARM;
-    }
-
-    TDD_DISP_MIPI_CFG_T mipi;
-    memset(&mipi, 0, sizeof(mipi));
-
-    mipi.cfg.clk               = 414000000U;
-    mipi.cfg.n_lanes           = c_st7701s_panel.lanes;
-    mipi.cfg.width             = c_st7701s_panel.width;
-    mipi.cfg.height            = c_st7701s_panel.height;
-    mipi.cfg.pixel_fmt         = c_st7701s_panel.pixel_fmt;
-    mipi.cfg.hsync_pulse_width = c_st7701s_panel.hsync_pulse_width;
-    mipi.cfg.hsync_back_porch  = c_st7701s_panel.hsync_back_porch;
-    mipi.cfg.hsync_front_porch = c_st7701s_panel.hsync_front_porch;
-    mipi.cfg.vsync_pulse_width = c_st7701s_panel.vsync_pulse_width;
-    mipi.cfg.vsync_back_porch  = c_st7701s_panel.vsync_back_porch;
-    mipi.cfg.vsync_front_porch = c_st7701s_panel.vsync_front_porch;
-
-    mipi.reset            = io->reset;
-    mipi.power            = io->power;
-    mipi.bl               = io->bl;
-    mipi.rotation         = io->rotation;
-    mipi.is_swap          = io->is_swap;
-    mipi.input_decompress = io->input_decompress;
-    mipi.has_vram         = c_st7701s_panel.has_vram;
-    mipi.gpio_drive_cap   = io->gpio_drive_cap;
-    mipi.max_inflight     = io->max_inflight;
-
-    for (uint8_t i = 0; i < 3; i++) {
-        mipi.reset_delay_ms[i] =
-            (io->reset_delay_ms[i] != 0) ? io->reset_delay_ms[i] : c_st7701s_panel.reset_delay_ms[i];
-    }
-
-    if (sg_override_cmds != NULL && sg_override_cmds_num > 0) {
-        mipi.init_cmds     = sg_override_cmds;
-        mipi.init_cmds_num = sg_override_cmds_num;
-    } else {
-        mipi.init_cmds     = c_st7701s_panel.init_cmds;
-        mipi.init_cmds_num = c_st7701s_panel.init_cmds_num;
-    }
-
-    return tdd_disp_mipi_device_register(name, &mipi);
+    return tdd_disp_mipi_panel_register(name, &c_st7701s_panel, io, sg_override_cmds, sg_override_cmds_num);
 }
 
 #endif /* ENABLE_MIPI_DSI */

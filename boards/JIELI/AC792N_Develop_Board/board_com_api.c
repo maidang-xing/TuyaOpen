@@ -115,6 +115,10 @@ OPERATE_RET board_register_hardware(void)
         io.rotation             = TUYA_DISPLAY_ROTATION_0;
         io.is_swap              = false;
         io.input_decompress     = false;
+        /* The panel rail is not wired to a host GPIO on this board, so the
+         * display manager keeps ownership of power (and sees the unwired pin
+         * above); the driver only pulses reset and drives the backlight. */
+        io.power_owned_by_tdd = false;
 
         ret = tdd_disp_mipi_st7701s_register((char *)DISPLAY_NAME, &io);
         if (ret != OPRT_OK) {
@@ -126,17 +130,24 @@ OPERATE_RET board_register_hardware(void)
 #if defined(ENABLE_MIPI_CSI) && (ENABLE_MIPI_CSI == 1)
     {
         TDD_CAMERA_MIPI_CSI_CFG_T cam_cfg = {
+            /* WL83 wires the module through its static board path, so every
+             * pin stays platform-managed (TUYA_GPIO_NUM_MAX). */
+            .board_cfg = TUYA_MIPI_CSI_BOARD_CFG_INIT_DEFAULT,
             .sensor_cfg =
                 {
                     .width  = 1280,
                     .height = 720,
                     .fps    = 20,
-                    .format = TUYA_FRAME_FMT_YUV420,
+                    /* Let the platform's default sensor format apply. */
+                    .format = TUYA_FRAME_FMT_UNKNOWN,
                 },
-            .max_width  = 1280,
-            .max_height = 720,
-            .max_fps    = 30,
-            .pull_fmt   = TUYA_FRAME_FMT_YUV420,
+            .max_width          = 1280,
+            .max_height         = 800,
+            .max_fps            = 30,
+            .supported_raw_fmts = TDL_CAMERA_FMT_YUV422,
+            .supported_enc_fmts = 0,
+            .allow_dual_stream  = false,
+            .pull_fmt           = TUYA_FRAME_FMT_YUV420,
         };
         ret = tdd_camera_mipi_csi_register((char *)CAMERA_NAME, &cam_cfg);
         if (ret != OPRT_OK) {
