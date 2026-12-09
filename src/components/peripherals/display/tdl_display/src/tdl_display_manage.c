@@ -13,7 +13,6 @@
 
 #include "tkl_gpio.h"
 #include "tkl_memory.h"
-#include "tkl_system.h"
 
 #if defined(ENABLE_PWM) && (ENABLE_PWM == 1)
 #include "tkl_pwm.h"
@@ -39,10 +38,9 @@
 typedef struct {
     struct tuya_list_head node;
     bool is_open;
-    bool open_in_progress;
-    bool close_in_progress;
     char name[DISPLAY_DEV_NAME_MAX_LEN + 1];
     MUTEX_HANDLE mutex;
+    SEM_HANDLE   op_sem;
 
     TDL_DISP_DEV_INFO_T info;
     TUYA_DISPLAY_BL_CTRL_T bl;
@@ -224,30 +222,19 @@ OPERATE_RET tdl_disp_dev_open(TDL_DISP_HANDLE_T disp_hdl)
 
     display_dev = (DISPLAY_DEVICE_T *)disp_hdl;
 
-    {
-        uint32_t irq_mask   = tkl_system_enter_critical();
-        bool     already_on = display_dev->is_open;
-        bool     busy       = (display_dev->open_in_progress || display_dev->close_in_progress);
+    if (tal_semaphore_wait(display_dev->op_sem, 0) != OPRT_OK) {
+        return OPRT_RESOURCE_NOT_READY;
+    }
 
-        if (!already_on && !busy) {
-            display_dev->open_in_progress = true;
-        }
-        tkl_system_exit_critical(irq_mask);
-
-        if (busy) {
-            return OPRT_RESOURCE_NOT_READY;
-        }
-        if (already_on) {
-            return OPRT_OK;
-        }
+    if (display_dev->is_open) {
+        tal_semaphore_post(display_dev->op_sem);
+        return OPRT_OK;
     }
 
     if (NULL == display_dev->mutex) {
         rt = tal_mutex_create_init(&display_dev->mutex);
         if (rt != OPRT_OK) {
-            uint32_t irq_mask = tkl_system_enter_critical();
-            display_dev->open_in_progress = false;
-            tkl_system_exit_critical(irq_mask);
+            tal_semaphore_post(display_dev->op_sem);
             return rt;
         }
     }
@@ -259,11 +246,7 @@ OPERATE_RET tdl_disp_dev_open(TDL_DISP_HANDLE_T disp_hdl)
         if (rt != OPRT_OK) {
             PR_ERR("tdd display open failed: %d", rt);
             __tdl_power_ctrl_io_deinit(&display_dev->power);
-            {
-                uint32_t irq_mask = tkl_system_enter_critical();
-                display_dev->open_in_progress = false;
-                tkl_system_exit_critical(irq_mask);
-            }
+            tal_semaphore_post(display_dev->op_sem);
             return rt;
         }
         tdd_opened = true;
@@ -278,12 +261,8 @@ OPERATE_RET tdl_disp_dev_open(TDL_DISP_HANDLE_T disp_hdl)
         goto err_rollback;
     }
 
-    {
-        uint32_t irq_mask = tkl_system_enter_critical();
-        display_dev->is_open          = true;
-        display_dev->open_in_progress = false;
-        tkl_system_exit_critical(irq_mask);
-    }
+    display_dev->is_open = true;
+    tal_semaphore_post(display_dev->op_sem);
 
     return OPRT_OK;
 
@@ -301,11 +280,7 @@ err_rollback:
     }
 
     __tdl_power_ctrl_io_deinit(&display_dev->power);
-    {
-        uint32_t irq_mask = tkl_system_enter_critical();
-        display_dev->open_in_progress = false;
-        tkl_system_exit_critical(irq_mask);
-    }
+    tal_semaphore_post(display_dev->op_sem);
 
     return rt;
 }
@@ -453,30 +428,19 @@ OPERATE_RET tdl_disp_dev_close(TDL_DISP_HANDLE_T disp_hdl)
 
     display_dev = (DISPLAY_DEVICE_T *)disp_hdl;
 
-    {
-        uint32_t irq_mask   = tkl_system_enter_critical();
-        bool     not_active = !display_dev->is_open;
-        bool     busy       = (display_dev->open_in_progress || display_dev->close_in_progress);
+    if (tal_semaphore_wait(display_dev->op_sem, 0) != OPRT_OK) {
+        return OPRT_RESOURCE_NOT_READY;
+    }
 
-        if (!not_active && !busy) {
-            display_dev->close_in_progress = true;
-        }
-        tkl_system_exit_critical(irq_mask);
-
-        if (busy) {
-            return OPRT_RESOURCE_NOT_READY;
-        }
-        if (not_active) {
-            return OPRT_OK;
-        }
+    if (false == display_dev->is_open) {
+        tal_semaphore_post(display_dev->op_sem);
+        return OPRT_OK;
     }
 
     if (display_dev->intfs.close) {
         rt = display_dev->intfs.close(display_dev->tdd_hdl);
         if (rt != OPRT_OK) {
-            uint32_t irq_mask = tkl_system_enter_critical();
-            display_dev->close_in_progress = false;
-            tkl_system_exit_critical(irq_mask);
+            tal_semaphore_post(display_dev->op_sem);
             return rt;
         }
     }
@@ -485,12 +449,8 @@ OPERATE_RET tdl_disp_dev_close(TDL_DISP_HANDLE_T disp_hdl)
 
     __tdl_power_ctrl_io_deinit(&display_dev->power);
 
-    {
-        uint32_t irq_mask = tkl_system_enter_critical();
-        display_dev->is_open           = false;
-        display_dev->close_in_progress = false;
-        tkl_system_exit_critical(irq_mask);
-    }
+    display_dev->is_open = false;
+    tal_semaphore_post(display_dev->op_sem);
 
     return OPRT_OK;
 }
@@ -617,6 +577,11 @@ OPERATE_RET tdl_disp_device_register(char *name, TDD_DISP_DEV_HANDLE_T tdd_hdl, 
     memcpy(&display_dev->intfs, intfs, sizeof(TDD_DISP_INTFS_T));
 
     display_dev->brightness = (uint8_t)DISPLAY_DEFAULT_BRIGHTNESS;
+
+    if (tal_semaphore_create_init(&display_dev->op_sem, 1, 1) != OPRT_OK) {
+        tal_free(display_dev);
+        return OPRT_COM_ERROR;
+    }
 
     tuya_list_add(&display_dev->node, &sg_display_list);
 
