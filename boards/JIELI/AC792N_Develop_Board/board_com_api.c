@@ -7,6 +7,7 @@
  */
 
 #include "board_com_api.h"
+#include "board_ex_module.h"
 
 #if defined(ENABLE_JIELI_ADKEY_BUTTON) && (ENABLE_JIELI_ADKEY_BUTTON == 1)
 #include "tdd_button_adc.h"
@@ -18,41 +19,6 @@
 
 #ifndef AUDIO_CODEC_NAME
 #define AUDIO_CODEC_NAME "audio_codec"
-#endif
-#endif
-
-#if defined(ENABLE_MIPI_DSI) && (ENABLE_MIPI_DSI == 1)
-#include "tdd_disp_mipi_st7701s.h"
-
-#ifndef DISPLAY_NAME
-#define DISPLAY_NAME "display"
-#endif
-
-/* AC792N_Develop_Board ST7701S wiring:
- * - Reset: IO_PORTB_00 (GPIO 16), active low
- * - Backlight: IO_PORTB_01 (GPIO 17), active high */
-#define JIELI_DISPLAY_RESET_PIN TUYA_GPIO_NUM_16
-#define JIELI_DISPLAY_BL_PIN    TUYA_GPIO_NUM_17
-#endif
-
-#if defined(ENABLE_MIPI_CSI) && (ENABLE_MIPI_CSI == 1)
-#include "tdd_camera_mipi_csi.h"
-
-#ifndef CAMERA_NAME
-#define CAMERA_NAME "camera"
-#endif
-#endif
-
-#if 0
-/* AC792N_Develop_Board defaults to CAM1 MIPI-CSI2. Set to 1 (with
- * CONFIG_ENABLE_DVP=y and CONFIG_ENABLE_BOARD_CAMERA_DVP0=y) to register the
- * CAM2 DVP0 camera instead. */
-#if defined(ENABLE_DVP) && (ENABLE_DVP == 1)
-#include "tdd_camera_dvp.h"
-
-#ifndef CAMERA_NAME
-#define CAMERA_NAME "camera"
-#endif
 #endif
 #endif
 
@@ -100,81 +66,7 @@ OPERATE_RET board_register_hardware(void)
     }
 #endif
 
-#if defined(ENABLE_MIPI_DSI) && (ENABLE_MIPI_DSI == 1)
-    {
-        TDD_DISP_MIPI_BOARD_IO_T io;
-        memset(&io, 0, sizeof(io));
-
-        io.reset.pin            = JIELI_DISPLAY_RESET_PIN;
-        io.reset.active_level   = TUYA_GPIO_LEVEL_LOW;
-        io.power.pin            = TUYA_GPIO_NUM_MAX;
-        io.power.active_level   = TUYA_GPIO_LEVEL_LOW;
-        io.bl.type              = TUYA_DISP_BL_TP_GPIO;
-        io.bl.gpio.pin          = JIELI_DISPLAY_BL_PIN;
-        io.bl.gpio.active_level = TUYA_GPIO_LEVEL_HIGH;
-        io.rotation             = TUYA_DISPLAY_ROTATION_0;
-        io.is_swap              = false;
-        io.input_decompress     = false;
-        io.power_owned_by_tdd = false;
-
-        ret = tdd_disp_mipi_st7701s_register((char *)DISPLAY_NAME, &io);
-        if (ret != OPRT_OK) {
-            return ret;
-        }
-    }
-#endif
-
-#if defined(ENABLE_MIPI_CSI) && (ENABLE_MIPI_CSI == 1)
-    {
-        TDD_CAMERA_MIPI_CSI_CFG_T cam_cfg = {
-            .board_cfg = TUYA_MIPI_CSI_BOARD_CFG_INIT_DEFAULT,
-            .sensor_cfg =
-                {
-                    .width  = 1280,
-                    .height = 720,
-                    .fps    = 20,
-                    .format = TUYA_FRAME_FMT_UNKNOWN,
-                },
-            .max_width          = 1280,
-            .max_height         = 800,
-            .max_fps            = 30,
-            .supported_raw_fmts = TDL_CAMERA_FMT_YUV422,
-            .supported_enc_fmts = 0,
-            .allow_dual_stream  = false,
-            .pull_fmt           = TUYA_FRAME_FMT_YUV420,
-        };
-        ret = tdd_camera_mipi_csi_register((char *)CAMERA_NAME, &cam_cfg);
-        if (ret != OPRT_OK) {
-            return ret;
-        }
-    }
-#endif
-
-#if 0
-#if defined(ENABLE_DVP) && (ENABLE_DVP == 1)
-    {
-        TDD_DVP_SR_CFG_T dvp_cfg = {
-            .usr_cfg =
-                {
-                    .pwr = {.pin = TUYA_GPIO_NUM_MAX},
-                    .rst = {.pin = TUYA_GPIO_NUM_MAX},
-                    .i2c = {.port = TUYA_I2C_NUM_MAX, .clk = TUYA_GPIO_NUM_MAX, .sda = TUYA_GPIO_NUM_MAX},
-                    .clk = 24000000,
-                },
-            .max_fps    = 30,
-            .max_width  = 1280,
-            .max_height = 800,
-            .fmt        = TUYA_FRAME_FMT_YUV422,
-        };
-        TDD_DVP_SR_INTFS_T dvp_intfs = {0};
-
-        ret = tdl_camera_dvp_device_register((char *)CAMERA_NAME, &dvp_cfg, &dvp_intfs);
-        if (ret != OPRT_OK) {
-            return ret;
-        }
-    }
-#endif
-#endif
+    ret = board_register_ex_module();
 
     return ret;
 }
