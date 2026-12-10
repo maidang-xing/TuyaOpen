@@ -331,11 +331,11 @@ static OPERATE_RET __tdd_mipi_workers_start(TDD_MIPI_DEV_T *dev)
     }
     rt = tal_semaphore_create_init(&dev->rel_exit_sem, 0, 1);
     if (rt != OPRT_OK) {
-        goto err_free;
+        goto __ERR;
     }
     rt = tal_semaphore_create_init(&dev->close_wait_sem, 0, 1);
     if (rt != OPRT_OK) {
-        goto err_free;
+        goto __ERR;
     }
 
     dev->rel_task_exit = false;
@@ -349,14 +349,14 @@ static OPERATE_RET __tdd_mipi_workers_start(TDD_MIPI_DEV_T *dev)
     if (rt != OPRT_OK) {
         PR_ERR("mipi release task create failed: %d", rt);
         dev->rel_task = NULL;
-        goto err_free;
+        goto __ERR;
     }
 
     dev->workers_ready = true;
 
     return OPRT_OK;
 
-err_free:
+__ERR:
     __tdd_mipi_sem_free(&dev->close_wait_sem);
     __tdd_mipi_sem_free(&dev->rel_exit_sem);
     __tdd_mipi_sem_free(&dev->rel_sem);
@@ -499,13 +499,13 @@ static OPERATE_RET __tdd_mipi_strict_power_up(TDD_MIPI_DEV_T *dev, bool *dsi_up)
     rt = tkl_mipi_dsi_set_input_mode((BOOL_T)(dev->cfg.input_decompress ? TRUE : FALSE));
     if (rt != OPRT_OK && (rt != OPRT_NOT_SUPPORTED || dev->cfg.input_decompress)) {
         PR_ERR("tkl_mipi_dsi_set_input_mode failed: %d", rt);
-        goto err_power;
+        goto __ERR;
     }
 
     rt = tkl_mipi_dsi_init(&dev->cfg.cfg);
     if (rt != OPRT_OK) {
         PR_ERR("tkl_mipi_dsi_init failed: %d", rt);
-        goto err_power;
+        goto __ERR;
     }
     *dsi_up = true;
 
@@ -515,7 +515,7 @@ static OPERATE_RET __tdd_mipi_strict_power_up(TDD_MIPI_DEV_T *dev, bool *dsi_up)
 
     return OPRT_OK;
 
-err_power:
+__ERR:
     __tdd_mipi_io_write(&dev->cfg.reset, true);
     __tdd_mipi_io_write(&dev->cfg.power, false);
     __tdd_mipi_io_deinit(&dev->cfg.power);
@@ -602,7 +602,7 @@ static OPERATE_RET __tdd_disp_mipi_open(TDD_DISP_DEV_HANDLE_T device)
 
     rt = __tdd_mipi_workers_start(dev);
     if (rt != OPRT_OK) {
-        goto err_done;
+        goto __EXIT;
     }
 
     if (dev->cfg.power_owned_by_tdd) {
@@ -611,12 +611,12 @@ static OPERATE_RET __tdd_disp_mipi_open(TDD_DISP_DEV_HANDLE_T device)
         rt = __tdd_mipi_bus_up(dev, &dsi_up);
     }
     if (rt != OPRT_OK) {
-        goto err_rollback;
+        goto __ERR;
     }
 
     rt = __tdd_mipi_send_init_cmds(dev);
     if (rt != OPRT_OK) {
-        goto err_rollback;
+        goto __ERR;
     }
 
     tal_mutex_lock(dev->dev_lock);
@@ -628,7 +628,7 @@ static OPERATE_RET __tdd_disp_mipi_open(TDD_DISP_DEV_HANDLE_T device)
 
     return OPRT_OK;
 
-err_rollback:
+__ERR:
     if (dsi_up) {
         OPERATE_RET drt = tkl_mipi_dsi_deinit();
         if (drt != OPRT_OK) {
@@ -641,7 +641,7 @@ err_rollback:
     }
     __tdd_mipi_teardown(dev);
 
-err_done:
+__EXIT:
     __tdd_mipi_release_owner(dev);
 
     tal_mutex_lock(dev->dev_lock);
