@@ -285,21 +285,16 @@ static void __tdd_mipi_rel_task(void *arg)
             break;
         }
 
-        owner   = NULL;
-        free_cb = NULL;
-        idx     = 0;
-        if (false == __tdd_mipi_slot_pop(dev, &idx, &owner, &free_cb)) {
-            continue;
-        }
+        while (__tdd_mipi_slot_pop(dev, &idx, &owner, &free_cb)) {
+            if (free_cb != NULL) {
+                dev->rel_in_cb = true;
+                free_cb(owner);
+                dev->rel_in_cb = false;
+            }
 
-        if (free_cb != NULL) {
-            dev->rel_in_cb = true;
-            free_cb(owner);
-            dev->rel_in_cb = false;
-        }
-
-        if (__tdd_mipi_slot_retire(dev, idx) && dev->close_wait_sem != NULL) {
-            (void)tal_semaphore_post(dev->close_wait_sem);
+            if (__tdd_mipi_slot_retire(dev, idx) && dev->close_wait_sem != NULL) {
+                (void)tal_semaphore_post(dev->close_wait_sem);
+            }
         }
     }
 
@@ -632,11 +627,7 @@ __ERR:
     if (dsi_up) {
         OPERATE_RET drt = tkl_mipi_dsi_deinit();
         if (drt != OPRT_OK) {
-            PR_ERR("dsi deinit during rollback failed, owner kept: %d", drt);
-            tal_mutex_lock(dev->dev_lock);
-            dev->state = TDD_MIPI_STATE_STOPPING;
-            tal_mutex_unlock(dev->dev_lock);
-            return rt;
+            PR_ERR("dsi deinit during rollback failed: %d", drt);
         }
     }
     __tdd_mipi_teardown(dev);
