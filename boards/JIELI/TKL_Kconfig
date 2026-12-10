@@ -44,6 +44,11 @@ config ENABLE_DVP
     bool "Compile Jieli TKL DVP camera adapter"
     default n
 
+config ENABLE_MIPI_CSI
+    bool "Compile Jieli TKL MIPI-CSI camera adapter"
+    default y if BOARD_CHOICE_AC792N_DEVELOP_BOARD && ENABLE_CAMERA && !ENABLE_DVP
+    default n
+
 config ENABLE_MIPI_DSI
     bool "Compile Jieli TKL MIPI-DSI display adapter"
     default y if BOARD_CHOICE_AC792N_DEVELOP_BOARD && ENABLE_DISPLAY
