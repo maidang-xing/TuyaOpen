@@ -247,7 +247,7 @@ OPERATE_RET tdl_disp_dev_open(TDL_DISP_HANDLE_T disp_hdl)
     rt = tdl_disp_set_brightness(disp_hdl, display_dev->brightness);
     if (rt != OPRT_OK) {
         PR_ERR("display brightness init failed: %d", rt);
-        goto err_rollback;
+        goto __ERR;
     }
 
     display_dev->is_open = true;
@@ -255,7 +255,7 @@ OPERATE_RET tdl_disp_dev_open(TDL_DISP_HANDLE_T disp_hdl)
 
     return OPRT_OK;
 
-err_rollback:
+__ERR:
     if (bl_ready) {
         __tdl_blacklight_off(&display_dev->bl);
         __tdl_blacklight_deinit(&display_dev->bl);
